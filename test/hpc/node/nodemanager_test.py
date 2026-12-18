@@ -812,7 +812,10 @@ def test_unmanaged_nodes(node_mgr: NodeManager) -> None:
     tux = SchedulerNode("tux", bucket_id=ht.BucketId("tuxid"))
     node_mgr.add_unmanaged_nodes([tux])
     assert len(node_mgr.get_buckets()) == 3
+    assert node_mgr.get_buckets_by_id()[tux.bucket_id].account_name == "unknown"
     assert node_mgr.get_buckets_by_id()[tux.bucket_id].nodes == [tux]
+    assert node_mgr.get_regional_max_core_count() == 80
+    assert node_mgr.get_regional_consumed_core_count() == 0
 
     tux2 = SchedulerNode("tux2", bucket_id=tux.bucket_id)
     node_mgr.add_unmanaged_nodes([tux2])
@@ -822,6 +825,16 @@ def test_unmanaged_nodes(node_mgr: NodeManager) -> None:
     node_mgr.add_unmanaged_nodes([tux, tux2])
     assert len(node_mgr.get_buckets()) == 3
     assert node_mgr.get_buckets_by_id()[tux.bucket_id].nodes == [tux, tux2]
+
+
+def test_regional_quota_with_only_unmanaged_nodes() -> None:
+    node_mgr = _node_mgr(MockClusterBinding("clusty"))
+    node_mgr.add_unmanaged_nodes([SchedulerNode("tux", bucket_id=ht.BucketId("tuxid"))])
+
+    with pytest.raises(RuntimeError, match="No bucket found"):
+        node_mgr.get_regional_max_core_count()
+    with pytest.raises(RuntimeError, match="No bucket found"):
+        node_mgr.get_regional_consumed_core_count()
 
 
 if __name__ == "__main__":

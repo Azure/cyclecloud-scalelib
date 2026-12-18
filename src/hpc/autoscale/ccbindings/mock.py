@@ -78,6 +78,7 @@ class MockClusterBinding(ClusterBindingInterface):
         spot: bool = False,
         software_configuration: Dict = {},
         max_placement_group_size: int = 100,
+        account_name: str = "mock-account",
     ) -> ClusterNodearrayStatus:
         nodearray_status = ClusterNodearrayStatus()
         nodearray_status.buckets = []
@@ -86,6 +87,7 @@ class MockClusterBinding(ClusterBindingInterface):
         nodearray_status.max_count = max_count
         nodearray_status.nodearray = {
             "Name": name,
+            "AccountName": account_name,
             "Status": self.state,
             "Region": location,
             "SubnetId": self.subnet_id,
@@ -228,14 +230,18 @@ class MockClusterBinding(ClusterBindingInterface):
         return bucket_status
 
     def _get_buckets(
-        self, location: str, vm_family: str
+        self, location: str, vm_family: str, account_name: str, spot: bool
     ) -> List[NodearrayBucketStatus]:
         from hpc.autoscale.node import vm_sizes
 
         ret = []
-        for _, cluster_nodearray_status in self.nodearrays.items():
-
-            if not cluster_nodearray_status.nodearray.get("Region").lower() == location:
+        for cluster_nodearray_status in self.nodearrays.values():
+            nodearray = cluster_nodearray_status.nodearray
+            if (
+                nodearray["Region"].lower() != location
+                or nodearray["AccountName"] != account_name
+                or nodearray.get("Interruptible", False) != spot
+            ):
                 continue
 
             for bucket in cluster_nodearray_status.buckets:
@@ -348,7 +354,10 @@ class MockClusterBinding(ClusterBindingInterface):
             self.nodes[node.name].target_state = NodeStatus("Started")
             assert self.nodes[node.name].delayed_node_id.node_id
 
-            for bucket in self._get_buckets(node.location, node.vm_family):
+            account_name = self.nodearrays[node.nodearray].nodearray["AccountName"]
+            for bucket in self._get_buckets(
+                node.location, node.vm_family, account_name, node.spot
+            ):
                 if bucket.bucket_id == node.bucket_id:
                     bucket.active_nodes.append(node.name)
                 bucket.active_core_count += node.vcpu_count
